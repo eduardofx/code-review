@@ -1,5 +1,4 @@
 # Code review lessons
-<!-- schema: 1 -->
 
 ## G1. [proceed] Large diff
 - When: diff with more than ~1000 lines or many files
