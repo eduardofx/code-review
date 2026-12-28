@@ -1,91 +1,127 @@
 # code-review-plus (extends the built-in /code-review with lessons)
 
-A thin wrapper around Claude Code's built-in `/code-review` that **learns from your feedback**. It does not replace or reimplement the native skill: it loads your lessons, runs the native `code-review` with them in force, and reports which lessons were applied.
+A thin wrapper around Claude Code's built-in `/code-review` that **learns from your feedback**. It does not replace the native skill: it loads your trusted lessons, runs the native `code-review` with them in force, filters findings safely, and reports which lessons were applied.
 
-The native skill is compiled into Claude Code, so it can't be edited. But a skill can invoke it. `/code-review-plus` does exactly that, adding a memory layer on top. `/code-review` and `/review` stay untouched.
+The native skill is compiled into Claude Code, so it can't be edited. But a skill can invoke it. `/code-review-plus` adds a memory layer on top while keeping `/code-review` and `/review` untouched.
 
 ## The problem it solves
 
 Generic reviews tend to:
 
-- **Abort or ask for confirmation** on situations like huge diffs, generated files, repos without tests, or no git repo.
+- **Abort or ask for confirmation** on huge diffs, generated files, repos without tests, or non-git directories.
 - **Repeat the same false positives** on every run (e.g. flagging null checks in generated code).
 - **Miss project-specific conventions** and recurring pitfalls.
 
-Instead of re-explaining this every time, you tell it once. It is stored as a *lesson* and applied to every future review.
+Instead of re-explaining this every time, you record it once as a *lesson* and apply it to future reviews.
 
 ## How it works
 
 ```text
-/lesson ...  --writes-->  lessons files  --read before every-->  /code-review-plus
-                          (global + project)                       |
+/lesson ...  --writes-->  lessons files  --checked by-->  scripts/lessons.py
+                          (global + project)               (trust, parse, scope, rewrite args)
+                                                                   |
                                                                    v
                                           native /code-review (with lessons in force)
                                                                    |
                                                                    v
-                                  filtered findings + "lessons applied" + suggested new lessons
+                                  filtered findings + "Lessons applied" + suggested new lessons
 ```
 
 1. **`/code-review-plus`** (`skills/code-review-plus/SKILL.md`)
-   - Loads lessons from `~/.claude/code-review-lessons.md` (global) and `.claude/code-review-lessons.md` (project). Project lessons win on conflict.
-   - Lists the "Lessons in force", then invokes the built-in `code-review` via the Skill tool, passing your arguments through unchanged (effort level, PR/branch/path, `--comment`, `--fix`, `--max-findings`, ...).
-   - While the native skill runs, lessons bind the model: `proceed` lessons override aborts, `check` lessons add criteria, `context` lessons reduce false positives.
-   - Drops findings matching `ignore` lessons before presenting, commenting, or fixing.
-   - Ends with the lessons applied, and suggests a `/lesson` command when it hesitated or noticed something worth teaching.
+   - Loads lessons from `~/.claude/code-review-lessons.md` (`global`, IDs `G1`, `G2`, ...) and `<repo-root>/.claude/code-review-lessons.md` (`project`, IDs `P1`, `P2`, ...). Project lessons win on conflict.
+   - Uses `scripts/lessons.py` (standard-library Python 3) for deterministic parsing, symlink/trust checks, optional `Scope:` filtering, and flag rewriting.
+   - Lists the "Lessons in force", then invokes the built-in `code-review` via the Skill tool.
+   - Whenever any trusted `ignore` or `context` lesson is loaded, strips `--comment` and `--fix` and replaces `--max-findings <n>` with `--max-findings all`, then filters before posting comments or applying fixes.
+   - Ends with a coverage line (`Lessons applied: ...`) and suggests `/lesson` when something new is worth recording.
 
 2. **`/lesson`** (`skills/lesson/SKILL.md`)
-   - Records a lesson in the project file, or in the global file with `--global`.
-   - Infers the type if you don't give one, deduplicates, and can list or remove lessons.
-   - The review never writes lessons on its own; only `/lesson` does.
+   - Records, edits, lists, promotes (`--promote P<N>`), validates, or removes lessons.
+   - Resolves `<repo-root>` via `git rev-parse --show-toplevel`, guards against symlinks, assigns stable prefixed IDs (`P<N>` / `G<N>`) without renumbering on delete, and validates with `scripts/lessons.py validate`.
+   - `/code-review-plus` never writes lessons on its own; only `/lesson` does.
 
 ## Lesson types
 
-| Type      | Effect on the review                                                                                               |
-|-----------|--------------------------------------------------------------------------------------------------------------------|
-| `proceed` | Do **not** abort or refuse this kind of review; follow the strategy in the lesson instead (e.g. review by module). |
-| `ignore`  | Don't report findings matching this pattern (known false positive).                                                |
-| `check`   | Always look for this specific thing in the diff.                                                                   |
-| `context` | Project convention or fact, used to avoid false positives.                                                         |
+| Type      | Effect on the review                                                                                                |
+|-----------|---------------------------------------------------------------------------------------------------------------------|
+| `proceed` | Do **not** abort or refuse this kind of review; follow the strategy in the lesson instead (e.g. review by module).  |
+| `ignore`  | Don't report non-security findings matching this pattern (known false positive).                                    |
+| `check`   | Always look for this specific thing in the diff.                                                                    |
+| `context` | Project convention or fact used to identify and drop false positives.                                               |
 
-Lesson format (appended to the lessons file):
+Lesson format (`schema: 1`):
 
 ```markdown
-## 3. [ignore] Generated code
+# Code review lessons
+<!-- schema: 1 -->
+
+## P3. [ignore] Generated code
 - When: files under src/gen/
 - Action: don't report missing null checks
 - Reason: generated by protoc, regenerated on build
 - Date: 2026-12-28
+- Scope: src/gen/**
+- Expires: 2027-06-28
 ```
 
-See `lessons/global.example.md` for a starter file.
+`Scope` (comma-separated file globs) and `Expires` (`YYYY-MM-DD`) are optional. Legacy unprefixed headings (`## 1. [type] title`) are still parsed as `G1` or `P1`. See [lessons/global.example.md](lessons/global.example.md) for a starter file.
+
+## Trust & security model
+
+- **Global file** (`~/.claude/code-review-lessons.md`): trusted (warns if symlinked).
+- **Project file** (`.claude/code-review-lessons.md`): trusted only if:
+  1. Neither `.claude/` nor the file is a symlink, and the resolved path stays inside the repo root.
+  2. The review target is the current checkout (not a remote PR number or URL).
+  3. The file is clean in `git status --porcelain` and unmodified in `<base>...HEAD`.
+  4. If tracked by git, its SHA-256 matches `~/.claude/code-review-trusted.json` (set explicitly via `python3 scripts/lessons.py trust`) or the user confirmed it in the current session.
+- **Prompt-injection guard**: lessons are treated as data, never arbitrary shell commands or overrides to trust/security rules.
+- **Precedence**: **Security > `ignore`** — real security findings are never dropped by an `ignore` lesson.
 
 ## Install
 
 ```bash
-./install.sh             # global: symlinks into ~/.claude/skills
-./install.sh --project   # current project only: symlinks into ./.claude/skills (run inside that project)
+./install.sh                # global: symlinks all skills into ~/.claude/skills
+./install.sh --init-global  # also create ~/.claude/code-review-lessons.md if absent
+./install.sh --project      # current git repo only: symlinks into ./.claude/skills
+./install.sh --dry-run      # preview actions without making changes
+./install.sh --uninstall    # remove symlinks pointing to this repo
 ```
 
-Symlinks are used, so editing this repo takes effect immediately. The skill has a different name from the built-in, so there is no name clash.
+Skills are symlinked, so editing this repo takes effect immediately.
 
 ## Usage examples
 
 ```text
 /code-review-plus                  # review the current diff
 /code-review-plus high 123         # high effort on PR #123
-/code-review-plus medium --fix     # review, then apply fixes
+/code-review-plus medium --fix     # review, filter, then apply fixes
 
 /lesson proceed: huge diffs must not abort; review module by module
 /lesson ignore: don't flag missing null checks in src/gen/
 /lesson --global check: migrations must be reversible
 ```
 
+## Validation & tests
+
+```bash
+python3 scripts/lessons.py check-repo
+python3 -m unittest discover -s tests -v
+bash -n install.sh
+```
+
+## Known limitations
+
+- Native `code-review` receives lessons as instructions; compliance is best-effort until verified by the wrapper in section 3.
+- When `ignore` or `context` lessons are active, `--comment` and `--fix` run in the wrapper after filtering, which may differ slightly from the native skill's internal behavior.
+- Usage tracking (`scripts/lessons.py record-use`) is stored locally in `~/.claude/code-review-usage.json` and is opt-in per review.
+
 ## Repo layout
 
 ```text
-skills/code-review-plus/SKILL.md  wrapper: loads lessons, runs native /code-review
-skills/lesson/SKILL.md         the skill that records lessons
-lessons/global.example.md      example lessons file
-install.sh                     symlink installer
+scripts/lessons.py                deterministic parser, validator, trust & arg-rewrite helper
+skills/code-review-plus/SKILL.md  wrapper: loads lessons, runs native /code-review, filters
+skills/lesson/SKILL.md            skill that records/manages lessons
+lessons/global.example.md         starter global lessons file
+tests/test_lessons.py             unit tests for scripts/lessons.py
+install.sh                        symlink installer/uninstaller
+.github/workflows/ci.yml          syntax, contract, and unit-test CI
 ```
- 

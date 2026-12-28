@@ -4,27 +4,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-There is no application code, build, or test suite. The repo is a pair of Claude Code skills (Markdown prompt files) plus an installer. `code-review-plus` wraps the built-in `/code-review` skill, which is compiled into Claude Code and can't be edited. It adds a "lessons" memory layer on top. All text in the repo must be in English.
+A pair of Claude Code skills (Markdown prompt files), a zero-dependency Python 3 helper (`scripts/lessons.py`), unit tests, and a symlink installer. `code-review-plus` wraps the built-in `/code-review` skill (compiled into Claude Code and not editable) and adds a lessons memory layer on top. All text in the repo must be in English.
 
 ## Commands
 
-- `./install.sh` symlinks the skills into `~/.claude/skills` (global).
-- `./install.sh --project` symlinks them into `./.claude/skills` (run it inside the target project).
+- `./install.sh [--project] [--init-global] [--dry-run] [--uninstall]` — install/uninstall skills via symlinks.
+- `python3 scripts/lessons.py check-repo` — verify docs, example file, and skills match the canonical contract.
+- `python3 scripts/lessons.py validate <file>` — validate a lessons markdown file.
+- `python3 -m unittest discover -s tests -v` — run unit tests.
+- `bash -n install.sh` — check installer syntax.
 
-Skills are symlinked, so edits here take effect immediately with no rebuild. Verify changes by running `/code-review-plus` or `/lesson` in Claude Code.
+Skills are symlinked, so edits here take effect immediately with no rebuild.
 
-## Architecture
+## Architecture & invariants
 
-Two skills cooperate through lesson files:
-
-- `skills/lesson/SKILL.md` is the only writer of lessons. It appends numbered entries to `.claude/code-review-lessons.md` (project) or `~/.claude/code-review-lessons.md` (`--global`).
-- `skills/code-review-plus/SKILL.md` is the reader and wrapper. It does not reimplement the review. It loads the lessons, states which are in force, calls the native `code-review` skill through the Skill tool, then filters and reports the findings.
-
-Details that span both files and are easy to break:
-
-- Lesson types are `proceed`, `ignore`, `check` and `context`. `lesson` defines them and `code-review-plus` interprets them, so changing a type means editing both.
-- The lesson entry format (`## N. [type] title` with When/Action/Reason/Date fields) is written by `lesson` and parsed by `code-review-plus`. Keep the two in sync, and keep `lessons/global.example.md` and the README example in sync with them.
-- Trust model: the global lessons file is trusted. The project lessons file is trusted only if the change under review didn't add or modify it, and (when tracked by git) the user has confirmed it. Otherwise none of its lessons are applied.
-- `ignore` lessons must filter findings before anything is posted or edited. When one is loaded, the wrapper strips `--comment` and `--fix` and replaces `--max-findings <n>` with `all`. It then filters, and posts comments or applies fixes itself.
-- Findings are always presented as `high`/`medium`/`low`. The native labels (`important`, `nit`, `pre_existing`) are mapped, never shown.
-- The wrapper never writes lessons. It only suggests a `/lesson` command.
+- `scripts/lessons.py` is the single source of truth for `SCHEMA_VERSION`, `LESSON_TYPES` (`proceed`, `ignore`, `check`, `context`), required/optional fields (`When`, `Action`, `Reason`, `Date`, optional `Scope`/`Expires`), trust checks, symlink safety, arg rewriting, and `check-repo`.
+- `skills/lesson/SKILL.md` is the only writer of lessons. It resolves `<repo-root>` via `git rev-parse --show-toplevel`, refuses symlinked destinations, uses stable prefixed IDs (`P<N>` for project, `G<N>` for global), and never renumbers on deletion.
+- `skills/code-review-plus/SKILL.md` is the reader and wrapper. It loads trusted lessons, enforces Security > `ignore` and prompt-injection guardrails, strips `--comment`/`--fix` and rewrites `--max-findings <n>` to `all` whenever any trusted `ignore` or `context` lesson is loaded, invokes native `code-review`, then filters/verifies and reports.
+- Trust model: global file is trusted (warn on symlink). Project file is trusted only when not a symlink/outside repo, reviewing the current checkout, clean in `git status --porcelain`, unmodified in `<base>...HEAD`, and (if tracked) either SHA-256 allowlisted in `~/.claude/code-review-trusted.json` or confirmed in session.
+- Findings are always presented as `high`/`medium`/`low`. Native labels (`important`, `nit`, `pre_existing`) are mapped, never shown.
+- `code-review-plus` never writes lessons; it only suggests a `/lesson` command. (Optional usage counts go to `~/.claude/code-review-usage.json`.)
