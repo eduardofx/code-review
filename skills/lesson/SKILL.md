@@ -1,33 +1,33 @@
 ---
 name: lesson
-description: Registra uma lição aprendida para o code-review (proceed/ignore/check/context). Use "/lesson <tipo>: <texto>" ou apenas descreva o que o review fez de errado; "--global" grava para todos os projetos.
+description: Records a lesson learned for code-review (proceed/ignore/check/context). Use "/lesson <type>: <text>" or just describe what the review got wrong; "--global" saves it for all projects.
 ---
 
 # lesson
 
-Registra uma lição que a skill `code-review` lê antes de cada revisão.
+Records a lesson that the `code-review` skill reads before each review.
 
-## Destino
-- Padrão: `.claude/code-review-lessons.md` (projeto atual).
-- Com `--global`: `~/.claude/code-review-lessons.md`.
-Crie o arquivo com o cabeçalho `# Code review lessons` se não existir. Leia o arquivo antes de gravar: se já houver lição equivalente, atualize-a em vez de duplicar.
+## Destination
+- Default: `.claude/code-review-lessons.md` (current project).
+- With `--global`: `~/.claude/code-review-lessons.md`.
+Create the file with the header `# Code review lessons` if it does not exist. Read the file before writing: if an equivalent lesson already exists, update it instead of duplicating it.
 
-## Tipos
-- `proceed` — parar de abortar/recusar um tipo de revisão (diga o que fazer no lugar).
-- `ignore` — não reportar um padrão de achado (falso positivo).
-- `check` — algo a verificar sempre.
-- `context` — convenção/fato do projeto.
+## Types
+- `proceed` — stop aborting/refusing a kind of review (say what to do instead).
+- `ignore` — do not report a finding pattern (false positive).
+- `check` — something to always verify.
+- `context` — project convention/fact.
 
-Se o usuário não informou o tipo, infira pelo relato (ex.: "o review abortou porque o diff era grande" → proceed) e confirme na resposta.
+If the user did not specify the type, infer it from their description (e.g. "the review aborted because the diff was large" → proceed) and confirm it in the reply.
 
-## Formato (acrescente ao fim)
+## Format (append to the end)
 ```
-## <N>. [<tipo>] <título curto>
-- Quando: <condição em que se aplica>
-- Ação: <o que o review deve fazer / não fazer>
-- Motivo: <por que, em uma linha>
-- Data: <YYYY-MM-DD>
+## <N>. [<type>] <short title>
+- When: <condition under which it applies>
+- Action: <what the review should / should not do>
+- Reason: <why, in one line>
+- Date: <YYYY-MM-DD>
 ```
-Numere sequencialmente. Seja específico: lição vaga demais suprime achados reais. Responda com a lição gravada e o caminho do arquivo.
+Number sequentially. Be specific: a lesson that is too vague suppresses real findings. Reply with the saved lesson and the file path.
 
-Se o usuário pedir para listar ou remover lições, faça isso editando o arquivo.
+If the user asks to list or remove lessons, do so by editing the file.

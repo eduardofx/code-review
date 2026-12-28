@@ -1,7 +1,7 @@
 # Code review lessons
 
-## 1. [proceed] Diff grande
-- Quando: diff com mais de ~1000 linhas ou muitos arquivos
-- Ação: não abortar; dividir por arquivo/módulo e revisar em partes
-- Motivo: abortar não ajuda; revisão parcial é melhor que nenhuma
-- Data: 2026-12-28
+## 1. [proceed] Large diff
+- When: diff with more than ~1000 lines or many files
+- Action: do not abort; split by file/module and review in parts
+- Reason: aborting doesn't help; a partial review is better than none
+- Date: 2026-12-28
