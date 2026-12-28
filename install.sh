@@ -7,7 +7,9 @@ dest="$HOME/.claude/skills"
 [[ $# -le 1 ]] || { echo "uso: $0 [--project]" >&2; exit 1; }
 case "${1:-}" in
   "") ;;
-  --project) dest="$PWD/.claude/skills" ;;
+  --project)
+    root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "erro: --project precisa rodar dentro de um repositório git" >&2; exit 1; }
+    dest="$root/.claude/skills" ;;
   *) echo "uso: $0 [--project]" >&2; exit 1 ;;
 esac
 skills=(code-review-plus lesson)
@@ -20,8 +22,13 @@ for s in "${skills[@]}"; do
   fi
 done
 mkdir -p "$dest"
+[[ -w "$dest" ]] || { echo "erro: $dest não é gravável" >&2; exit 1; }
 for s in "${skills[@]}"; do
   target="$dest/$s"
+  if [[ -L "$target" ]]; then
+    old="$(readlink "$target")"
+    [[ "$old" == "$repo/skills/$s" ]] || echo "aviso: $target apontava para $old; repontando" >&2
+  fi
   ln -sfn "$repo/skills/$s" "$target"
   echo "linked $target"
 done
