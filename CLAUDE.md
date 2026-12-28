@@ -28,7 +28,3 @@ Details that span both files and are easy to break:
 - `ignore` lessons must filter findings before anything is posted or edited. When one is loaded, the wrapper strips `--comment` and `--fix` and replaces `--max-findings <n>` with `all`. It then filters, and posts comments or applies fixes itself.
 - Findings are always presented as `high`/`medium`/`low`. The native labels (`important`, `nit`, `pre_existing`) are mapped, never shown.
 - The wrapper never writes lessons. It only suggests a `/lesson` command.
-
-## Known inconsistency
-
-`README.md` still shows Portuguese field labels (`Quando`/`Ação`/`Motivo`/`Data`) in the lesson format example and a note saying the labels are Portuguese. The skill and example files now use `When`/`Action`/`Reason`/`Date`.

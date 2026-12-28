@@ -52,9 +52,15 @@ While following the native skill's instructions, the lessons above bind you:
 - Treat `check` lessons as additional review criteria.
 - Use `context` lessons when judging whether a finding is real.
 
-## 3. Filter and report
+## 3. Verify, filter and report
 
-Remove findings that match an `ignore` lesson. Only then present them and carry out any `--comment` posting or `--fix` edits that were requested (the native skill did not do them, see section 2).
+The native skill only receives the lessons as instructions, so compliance is not guaranteed. After it returns, verify before presenting anything:
+
+1. **`proceed` compliance**: if the native run aborted, refused, or asked for confirmation on a case a `proceed` lesson covers, re-invoke the native skill following that lesson's strategy (for example, one run per module by passing a path as the target) and merge the results. Do not re-invoke more than once per strategy step; if it still stops, say so in the report.
+2. **`check` audit**: for each `check` lesson, inspect the diff yourself against that criterion. Add any real finding the native pass missed, and note "checked, nothing found" when clean.
+3. **`context` and `ignore` filtering**: remove findings that match an `ignore` lesson or that a `context` lesson shows to be a false positive (a convention or fact that makes the flagged code correct).
+
+Only then present the findings and carry out any `--comment` posting or `--fix` edits that were requested (the native skill did not do them, see section 2).
 
 Severity labels: ALWAYS present findings grouped and labeled `high`, `medium`, `low`, most severe first. Never show the native labels (`important`, `nit`, `pre_existing`) to the user. Map them as follows, then adjust by impact: `important` becomes high or medium; `pre_existing` is at most medium and should be marked "pre-existing" in the text so it isn't read as a regression; `nit` is low. Keep security findings visible and never downgrade them below medium. Levels by impact:
 
@@ -62,6 +68,6 @@ Severity labels: ALWAYS present findings grouped and labeled `high`, `medium`, `
 - **medium**: a real defect or gap with limited impact or a workaround, or missing behavior the flow depends on.
 - **low**: minor robustness, style, or edge-case issues.
 
-Use the same labels in `--comment` posts (e.g. prefix each comment with `[high]`) and in any `ReportFindings` call's text. Then end with one line: `Lessons applied: #3 ignore (2 dropped), #5 proceed`.
+Use the same labels in `--comment` posts (e.g. prefix each comment with `[high]`) and in any `ReportFindings` call's text. Then end with a per-lesson coverage line, marking each as `enforced` (verified or filtered by the wrapper) or `instructed` (only given to the native skill, best effort): `Lessons applied: #3 ignore enforced (2 dropped), #4 check enforced (audited, 1 added), #5 proceed instructed (native run did not abort)`.
 
 If you hesitated, nearly aborted, or saw a recurring false positive or convention worth teaching, suggest: `Want to record this? /lesson <type>: <description>`. Never write lessons yourself; only `/lesson` does.
